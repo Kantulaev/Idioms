@@ -347,13 +347,14 @@ function loadCorpus(): {
   vocabList: VocabEntry[];
   stats: CatalogStats;
 } {
+  const idiomsDir = path.join(ROOT_DIR, 'idioms');
   const files = fs
-    .readdirSync(ROOT_DIR)
+    .readdirSync(idiomsDir)
     .filter((name) => /^\d+\s*-\s*.+\.md$/.test(name));
 
   const idioms: IndexedIdiom[] = [];
   for (const filename of files) {
-    const fullPath = path.join(ROOT_DIR, filename);
+    const fullPath = path.join(idiomsDir, filename);
     const content = fs.readFileSync(fullPath, 'utf-8');
     const parsed = parseMarkdownFile(filename, content);
     if (parsed) {
