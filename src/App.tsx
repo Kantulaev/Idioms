@@ -1,126 +1,234 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Header, type ActiveTab } from './components/Header';
-import { ReaderView } from './components/ReaderView';
+import { useEffect, useState } from 'react';
+import type { ArchiveStats, IdiomSummary } from './types';
+import {
+  loadLastId,
+  loadLearnedIds,
+  loadReaderPrefs,
+  loadSavedIds,
+  saveLastId,
+  saveLearnedIds,
+  saveReaderPrefs,
+  saveSavedIds,
+  type ReaderPrefs,
+} from './utils/storage';
 import { CatalogView } from './components/CatalogView';
-import { VocabView } from './components/VocabView';
-import { SavedView } from './components/SavedView';
-import { useStudyState } from './hooks/useStudyState';
-import type { CatalogStats, IdiomSummary } from './types';
+import { ReaderView } from './components/ReaderView';
+import { FlashcardsView } from './components/FlashcardsView';
+import { CollectionView } from './components/CollectionView';
+import { TranslateView } from './components/TranslateView';
 
-function readInitialIdiomId(): number {
-  if (typeof window === 'undefined') return 1;
-  const hash = window.location.hash.replace(/^#/, '');
-  const match = hash.match(/^idiom\/(\d+)$/);
-  if (match) {
-    const parsed = Number.parseInt(match[1], 10);
-    if (Number.isFinite(parsed) && parsed >= 1) return parsed;
-  }
-  return 1;
-}
+type View = 'catalog' | 'reader' | 'flashcards' | 'collection' | 'translate';
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('reader');
-  const [selectedId, setSelectedId] = useState<number>(() => readInitialIdiomId());
-  const [stats, setStats] = useState<CatalogStats | null>(null);
-  const [vocabQuery, setVocabQuery] = useState('');
+export function App() {
+  const [view, setView] = useState<View>('catalog');
+  const [activeId, setActiveId] = useState<number>(() => loadLastId());
+  const [flashcardDeck, setFlashcardDeck] = useState<'all' | 'saved'>('all');
+  const [stats, setStats] = useState<ArchiveStats | null>(null);
+  const [savedIds, setSavedIds] = useState<Set<number>>(() => new Set(loadSavedIds()));
+  const [learnedIds, setLearnedIds] = useState<Set<number>>(() => new Set(loadLearnedIds()));
+  const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadReaderPrefs());
 
-  const {
-    bookmarks,
-    studied,
-    prefs,
-    toggleBookmark,
-    toggleStudied,
-    updatePrefs,
-  } = useStudyState();
-
-  useEffect(() => {
+  const reloadStats = () => {
     fetch('/api/stats')
-      .then((res) => res.json())
-      .then((data: CatalogStats) => setStats(data))
+      .then((res) => (res.ok ? (res.json() as Promise<ArchiveStats>) : null))
+      .then((payload) => {
+        if (payload) setStats(payload);
+      })
       .catch(() => {
-        // non-fatal stats fetch
+        // Non-fatal stats error
       });
-  }, []);
+  };
 
   useEffect(() => {
-    window.history.replaceState(null, '', `#idiom/${selectedId}`);
-  }, [selectedId]);
-
-  const handleOpenIdiom = useCallback((id: number) => {
-    setSelectedId(id);
-    setActiveTab('reader');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    reloadStats();
   }, []);
 
-  const handleRandomIdiom = useCallback(() => {
-    fetch('/api/idioms/random?bilingual=true')
-      .then((res) => res.json())
-      .then((item: IdiomSummary) => {
+  const openIdiom = (id: number) => {
+    setActiveId(id);
+    saveLastId(id);
+    setView('reader');
+  };
+
+  const openRandom = () => {
+    fetch('/api/idioms/random')
+      .then((res) => res.json() as Promise<IdiomSummary>)
+      .then((item) => {
         if (item && typeof item.id === 'number') {
-          handleOpenIdiom(item.id);
+          openIdiom(item.id);
         }
       })
       .catch(() => {
-        const fallback = Math.floor(Math.random() * 270) + 1;
-        handleOpenIdiom(fallback);
+        // Ignore transient network errors
       });
-  }, [handleOpenIdiom]);
+  };
 
-  const handleOpenVocabSearch = useCallback((word: string) => {
-    setVocabQuery(word);
-    setActiveTab('vocab');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const toggleSaved = (id: number) => {
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveSavedIds([...next]);
+      return next;
+    });
+  };
+
+  const toggleLearned = (id: number) => {
+    setLearnedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      saveLearnedIds([...next]);
+      return next;
+    });
+  };
+
+  const markLearned = (id: number) => {
+    setLearnedIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      saveLearnedIds([...next]);
+      return next;
+    });
+  };
+
+  const updatePrefs = (patch: Partial<ReaderPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveReaderPrefs(next);
+      return next;
+    });
+  };
+
+  const navItems: { id: View; label: string }[] = [
+    { id: 'catalog', label: 'Каталог' },
+    { id: 'reader', label: 'Чтение' },
+    { id: 'flashcards', label: 'Карточки' },
+    { id: 'collection', label: 'Избранное' },
+    { id: 'translate', label: 'Перевод EN' },
+  ];
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#111214] text-[#141413] dark:text-[#EDEDEB]">
-      <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        onRandomIdiom={handleRandomIdiom}
-      />
+    <div className="flex min-h-screen flex-col bg-[var(--color-paper)] text-[var(--color-ink)]">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-8 px-6 md:px-10">
+          <button
+            type="button"
+            onClick={() => setView('catalog')}
+            className="whitespace-nowrap shrink-0 font-serif text-lg font-semibold tracking-tight text-[var(--color-ink)] transition-colors hover:text-[var(--color-seal)]"
+          >
+            Чэнъюй
+          </button>
 
-      {activeTab === 'reader' && (
-        <ReaderView
-          selectedId={selectedId}
-          onSelectId={setSelectedId}
-          stats={stats}
-          bookmarks={bookmarks}
-          studied={studied}
-          prefs={prefs}
-          onToggleBookmark={toggleBookmark}
-          onToggleStudied={toggleStudied}
-          onUpdatePrefs={updatePrefs}
-          onOpenVocabSearch={handleOpenVocabSearch}
-        />
-      )}
+          <nav
+            aria-label="Основная навигация"
+            className="flex items-center gap-5 overflow-x-auto sm:gap-7"
+          >
+            {navItems.map((item) => {
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (item.id === 'flashcards') setFlashcardDeck('all');
+                    setView(item.id);
+                    window.scrollTo({ top: 0 });
+                  }}
+                  className={`whitespace-nowrap shrink-0 border-b py-1 text-sm transition-colors ${
+                    active
+                      ? 'border-[var(--color-seal)] font-medium text-[var(--color-ink)]'
+                      : 'border-transparent text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
 
-      {activeTab === 'catalog' && (
-        <CatalogView
-          stats={stats}
-          bookmarks={bookmarks}
-          studied={studied}
-          onSelectIdiom={handleOpenIdiom}
-        />
-      )}
+          <button
+            type="button"
+            onClick={openRandom}
+            className="hidden whitespace-nowrap shrink-0 bg-[var(--color-seal)] px-4 py-1.5 text-sm text-[var(--color-paper)] transition-colors hover:bg-[var(--color-seal-hover)] sm:inline-flex"
+          >
+            Случайный
+          </button>
+        </div>
+      </header>
 
-      {activeTab === 'vocab' && (
-        <VocabView
-          stats={stats}
-          initialQuery={vocabQuery}
-          onSelectIdiom={handleOpenIdiom}
-        />
-      )}
+      <main className="flex-1">
+        {view === 'catalog' && (
+          <CatalogView
+            stats={stats}
+            savedIds={savedIds}
+            learnedIds={learnedIds}
+            onOpenIdiom={openIdiom}
+            onToggleSaved={toggleSaved}
+          />
+        )}
 
-      {activeTab === 'saved' && (
-        <SavedView
-          bookmarks={bookmarks}
-          studied={studied}
-          onSelectIdiom={handleOpenIdiom}
-          onToggleBookmark={toggleBookmark}
-          onToggleStudied={toggleStudied}
-        />
-      )}
+        {view === 'reader' && (
+          <ReaderView
+            idiomId={activeId}
+            prefs={prefs}
+            savedIds={savedIds}
+            learnedIds={learnedIds}
+            onUpdatePrefs={updatePrefs}
+            onSelectIdiom={openIdiom}
+            onBackToCatalog={() => setView('catalog')}
+            onToggleSaved={toggleSaved}
+            onToggleLearned={toggleLearned}
+          />
+        )}
+
+        {view === 'flashcards' && (
+          <FlashcardsView
+            savedIds={savedIds}
+            learnedIds={learnedIds}
+            initialDeck={flashcardDeck}
+            onOpenIdiom={openIdiom}
+            onToggleSaved={toggleSaved}
+            onMarkLearned={markLearned}
+          />
+        )}
+
+        {view === 'collection' && (
+          <CollectionView
+            savedIds={savedIds}
+            learnedIds={learnedIds}
+            onOpenIdiom={openIdiom}
+            onToggleSaved={toggleSaved}
+            onToggleLearned={toggleLearned}
+            onStudySaved={() => {
+              setFlashcardDeck('saved');
+              setView('flashcards');
+            }}
+            onBrowseCatalog={() => setView('catalog')}
+          />
+        )}
+
+        {view === 'translate' && (
+          <TranslateView onOpenIdiom={openIdiom} onStatsChanged={reloadStats} />
+        )}
+      </main>
+
+      <footer className="border-t border-[var(--color-rule)] bg-[var(--color-paper)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-xs text-[var(--color-ink-muted)] md:px-10">
+          <span className="font-mono tabular-nums">
+            {stats ? `${stats.total} записей из архива idioms/` : 'Архив китайских идиом'}
+          </span>
+          <button
+            type="button"
+            onClick={openRandom}
+            className="whitespace-nowrap text-[var(--color-ink-soft)] underline underline-offset-4 transition-colors hover:text-[var(--color-seal)]"
+          >
+            Открыть случайный чэнъюй
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }
+
+export default App;

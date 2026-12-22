@@ -1,43 +1,56 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: "Lora", Georgia, "Times New Roman", serif;
+  --font-cjk: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #f8f6f1;
+  --color-paper-soft: #efece4;
+  --color-paper-deep: #e6e0d5;
+  --color-ink: #1c1917;
+  --color-ink-soft: #57534e;
+  --color-ink-muted: #78716c;
+  --color-rule: #d9d2c5;
+  --color-seal: #9a3412;
+  --color-seal-hover: #7c2d12;
+}
 
 @layer base {
-  :root {
-    --font-display: 'Noto Serif SC', 'Cormorant Garamond', Georgia, serif;
-    --font-sans: 'DM Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-serif);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
 
   body {
-    font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  }
-
-  h1, h2, h3, .font-editorial {
-    font-family: var(--font-display);
-  }
-
-  .font-mono-num {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
   }
 }
 
-/* Subtle custom scrollbars for sidebar catalog */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.font-cjk {
+  font-family: var(--font-cjk);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+.text-balance {
+  text-wrap: balance;
 }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(120, 113, 108, 0.25);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 113, 108, 0.45);
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
